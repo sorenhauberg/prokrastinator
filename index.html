@@ -1,0 +1,849 @@
+
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0f172a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Pairfect">
+<title>Pairfect</title>
+<!-- Pairfect — part of the Prokrastinator collection -->
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+  :root {
+    --bg: #0f172a; --panel: #1e293b; --tile: #334155; --line: #64748b;
+    --empty: #1e293b; --sel: #38bdf8; --hint: #fbbf24; --ok: #10b981;
+    --danger: #e11d48; --text: #f1f5f9; --muted: #94a3b8;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; height: 100%; overscroll-behavior: none; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    display: flex; flex-direction: column; height: 100dvh; user-select: none;
+  }
+
+  /* ---------- Header ---------- */
+  #header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 12px; background: var(--panel); box-shadow: 0 1px 6px rgba(0,0,0,.4);
+    flex: 0 0 auto;
+  }
+  #header .nums { display: flex; gap: 16px; font-size: 11px; color: var(--muted); }
+  #header .nums b { display: block; font-size: 19px; color: var(--text); line-height: 1.15; }
+  #header .nums .score b { color: #34d399; }
+  #header .meta { text-align: right; font-size: 11px; color: var(--muted); }
+  #header .meta .level { font-size: 17px; color: #7dd3fc; font-weight: 700; }
+  #header .meta .best { color: #fbbf24; font-weight: 600; }
+
+  /* ---------- Board ---------- */
+  #boardwrap { flex: 1 1 auto; overflow-y: auto; padding: 8px; }
+  #board {
+    display: grid; grid-template-columns: repeat(9, minmax(0, 1fr));
+    gap: 1px; background: var(--line); padding: 1px; border-radius: 8px 8px 0 0;
+    max-width: 540px; margin: 0 auto;
+  }
+  .cell { aspect-ratio: 1/1; }
+  .cell.empty { background: var(--empty); }
+  .tile {
+    background: var(--tile); color: var(--text); border: none; padding: 0;
+    display: flex; align-items: center; justify-content: center;
+    aspect-ratio: 1/1; width: 100%;
+    font-size: clamp(14px, 4.2vw, 24px); font-weight: 700;
+    cursor: pointer; transition: background-color .15s, transform .18s cubic-bezier(.34,1.56,.64,1);
+  }
+  .tile:active { transform: scale(.88); }
+  .tile:hover { background: #475569; }
+  .tile.sel { background: var(--sel); color: #0f172a; transform: scale(1.18); z-index: 10; position: relative; }
+  .tile.sel::after { content:""; position:absolute; inset:-2px; border-radius:8px; border:2px solid #bae6fd; }
+  .tile.hintTile { background: var(--hint); color: #0f172a; animation: hintPulse .55s ease-in-out 3; }
+  @keyframes hintPulse { 0%,100% { transform: scale(1);} 50% { transform: scale(1.12);} }
+  .tile.shake { animation: shake .35s ease-in-out; }
+  @keyframes shake { 0%,100%{transform:translateX(0)} 15%{transform:translateX(-7px)} 30%{transform:translateX(7px)} 45%{transform:translateX(-5px)} 60%{transform:translateX(5px)} 80%{transform:translateX(-2px)} }
+  .tile.clearing { animation: clearPop .3s ease-out forwards; pointer-events: none; }
+  @keyframes clearPop {
+    0% { transform: scale(1); opacity: 1; }
+    40% { transform: scale(1.3) rotate(0deg); opacity: 1; }
+    70% { transform: scale(.6) rotate(8deg); opacity: .8; }
+    100% { transform: scale(0) rotate(12deg); opacity: 0; }
+  }
+  .tile.enter { animation: dropIn .25s ease-out backwards; }
+  @keyframes dropIn { from { transform: translateY(-16px) scale(.7); opacity: 0; } to { transform: none; opacity: 1; } }
+  .tile.moving { transition: transform .9s cubic-bezier(.25,.1,.25,1); z-index: 5; position: relative; }
+
+  /* ---------- Controls ---------- */
+  #controls {
+    display: flex; align-items: center; justify-content: space-around; gap: 8px;
+    padding: 12px; background: var(--panel); flex: 0 0 auto;
+  }
+  .cbtn {
+    width: 56px; height: 56px; border-radius: 50%; border: none; cursor: pointer;
+    font-size: 20px; font-weight: 700; display: flex; align-items: center; justify-content: center;
+    position: relative; transition: transform .1s, opacity .2s, background-color .2s;
+  }
+  .cbtn:active { transform: scale(.9); }
+  .cbtn:disabled { opacity: .4; }
+  #hintBtn { background: var(--hint); color: #0f172a; }
+  #hintBtn.out { background: #475569; color: var(--muted); }
+  #hintBtn .badge {
+    position: absolute; top: -4px; right: -4px; width: 20px; height: 20px; border-radius: 50%;
+    background: var(--bg); color: var(--hint); font-size: 11px; font-weight: 700;
+    display: flex; align-items: center; justify-content: center; border: 1px solid var(--hint);
+  }
+  #hintBtn.out .badge { color: var(--muted); border-color: var(--muted); }
+  #addBtn { background: var(--ok); color: #0f172a; }
+  #newBtn { background: #475569; color: var(--text); }
+  #shameBtn {
+    height: 56px; border-radius: 28px; border: none; cursor: pointer; padding: 0 16px;
+    background: var(--danger); color: #fff; font-size: 13px; font-weight: 600;
+    display: flex; align-items: center; justify-content: center;
+    transition: transform .2s, opacity .25s, max-width .25s, padding .25s; overflow: hidden;
+  }
+  #shameBtn:active { transform: scale(.9); }
+  #shameBtn.hidden { max-width: 0; padding: 0; opacity: 0; pointer-events: none; }
+
+  /* ---------- Toast ---------- */
+  #toast {
+    position: fixed; bottom: 96px; left: 50%; transform: translateX(-50%);
+    background: var(--tile); color: var(--text); padding: 8px 16px; border-radius: 999px;
+    font-size: 13px; box-shadow: 0 4px 14px rgba(0,0,0,.5); z-index: 20;
+    opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; white-space: nowrap;
+    max-width: 92vw; overflow: hidden; text-overflow: ellipsis;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(-6px); }
+
+  /* ---------- Overlay ---------- */
+  #overlay {
+    position: fixed; inset: 0; background: rgba(15,23,42,.92); z-index: 30;
+    display: flex; align-items: center; justify-content: center; padding: 24px;
+    opacity: 0; pointer-events: none; transition: opacity .3s;
+  }
+  #overlay.show { opacity: 1; pointer-events: auto; }
+  #overlay .card {
+    background: var(--panel); border-radius: 16px; padding: 32px; text-align: center;
+    max-width: 380px; width: 100%; box-shadow: 0 20px 50px rgba(0,0,0,.6);
+    transform: scale(.85) translateY(24px); transition: transform .35s cubic-bezier(.34,1.56,.64,1);
+  }
+  #overlay.show .card { transform: none; }
+  #overlay .emoji { font-size: 48px; margin-bottom: 12px; }
+  #overlay h2 { margin: 0 0 8px; font-size: 24px; }
+  #overlay p { margin: 4px 0; color: #cbd5e1; font-size: 14px; }
+  #overlay .small { color: var(--muted); font-size: 12px; margin-bottom: 24px !important; }
+  #overlay button {
+    width: 100%; padding: 12px; border: none; border-radius: 12px; cursor: pointer;
+    background: var(--ok); color: #0f172a; font-size: 17px; font-weight: 700;
+    transition: transform .1s;
+  }
+  #overlay button:active { transform: scale(.95); }
+
+  /* ---------- Confetti ---------- */
+  #confetti { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 40; }
+  .confetto { position: absolute; top: -20px; border-radius: 2px; animation: fall linear infinite; }
+  @keyframes fall {
+    0% { transform: translateY(0) translateX(0) rotate(0deg); opacity: 1; }
+    80% { opacity: 1; }
+    100% { transform: translateY(110vh) translateX(var(--drift)) rotate(var(--spin)); opacity: 0; }
+  }
+
+  /* ---------- First-use wizard ---------- */
+  #wiz {
+    position: fixed; inset: 0; background: rgba(15,23,42,.95); z-index: 60;
+    display: flex; align-items: center; justify-content: center; padding: 24px;
+    opacity: 0; pointer-events: none; transition: opacity .3s;
+  }
+  #wiz.show { opacity: 1; pointer-events: auto; }
+  #wiz .card {
+    background: var(--panel); border-radius: 16px; padding: 24px; max-width: 420px; width: 100%;
+    position: relative; transform: scale(.85) translateY(16px);
+    transition: transform .35s cubic-bezier(.34,1.56,.64,1);
+  }
+  #wiz.show .card { transform: none; }
+  #wiz h2 { margin: 0 0 12px; font-size: 20px; }
+  #wiz .body { min-height: 210px; display: flex; flex-direction: column; justify-content: center; color: #cbd5e1; font-size: 14px; line-height: 1.55; }
+  #wiz .body p { margin: 6px 0; text-align: center; }
+  #wiz .skip {
+    position: absolute; top: 10px; right: 10px; width: 32px; height: 32px; border-radius: 50%;
+    background: #334155; color: #cbd5e1; border: none; font-weight: 700; cursor: pointer; font-size: 15px;
+  }
+  #wiz .foot { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
+  #wiz .dots { display: flex; gap: 6px; }
+  #wiz .dots span { width: 10px; height: 10px; border-radius: 50%; background: #475569; cursor: pointer; transition: background-color .2s; }
+  #wiz .dots span.on { background: #38bdf8; }
+  #wiz .next { padding: 10px 24px; border: none; border-radius: 10px; background: var(--ok); color: #0f172a; font-weight: 700; font-size: 15px; cursor: pointer; }
+  #wiz .next:active { transform: scale(.95); }
+  #infoBtn {
+    width: 28px; height: 28px; border-radius: 50%; border: none; background: #334155;
+    color: #cbd5e1; font-weight: 700; font-size: 12px; cursor: pointer; flex: 0 0 auto;
+  }
+  .mini {
+    display: grid; grid-template-columns: repeat(9, minmax(0,1fr)); gap: 1px;
+    background: var(--line); padding: 1px; border-radius: 6px; margin: 0 auto; max-width: 320px; position: relative;
+  }
+  .mini .c {
+    aspect-ratio: 1; display: flex; align-items: center; justify-content: center;
+    font-weight: 700; font-size: clamp(9px, 2.6vw, 15px); background: var(--tile);
+    color: var(--text); border-radius: 2px;
+  }
+  .mini .c.e { background: var(--empty); }
+  .mini .c.on { background: var(--hint); color: #0f172a; animation: hintPulse .9s ease-in-out infinite; }
+  .mini svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+</style>
+</head>
+<body>
+  <div id="header">
+    <div class="nums">
+      <div class="score">Score<b id="scoreEl">0</b></div>
+      <div>Left<b id="leftEl">0</b></div>
+      <div>Adds<b id="addsEl">0</b></div>
+    </div>
+    <button id="infoBtn" title="How to play">?</button>
+    <div class="meta">
+      <div class="level" id="levelEl">1</div>
+      <div><span class="best" id="bestEl">0</span> · W <span id="wEl">0</span> · L <span id="lEl">0</span> · 😳 <span id="shameEl">0</span></div>
+    </div>
+  </div>
+
+  <div id="boardwrap"><div id="board"></div></div>
+
+  <div id="controls">
+    <button class="cbtn" id="hintBtn" title="Hint">?<span class="badge" id="hintBadge">3</span></button>
+    <button id="shameBtn" class="hidden">😔 −100</button>
+    <button class="cbtn" id="addBtn" title="Add the remaining numbers to the bottom">＋</button>
+    <button class="cbtn" id="newBtn" title="New game (this level)">⟳</button>
+  </div>
+
+  <div id="toast"></div>
+  <div id="wiz">
+    <div class="card">
+      <button class="skip" id="wizSkip" aria-label="Skip">×</button>
+      <h2 id="wizTitle">Welcome to Pairfect</h2>
+      <div class="body" id="wizBody"></div>
+      <div class="foot">
+        <div class="dots" id="wizDots"></div>
+        <button class="next" id="wizNext">Next</button>
+      </div>
+    </div>
+  </div>
+  <div id="confetti"></div>
+
+  <div id="overlay">
+    <div class="card">
+      <div class="emoji" id="ovEmoji">🎉</div>
+      <h2 id="ovTitle">Board cleared!</h2>
+      <p id="ovText"></p>
+      <p class="small" id="ovSmall"></p>
+      <button id="ovBtn">Next level → 2</button>
+    </div>
+  </div>
+
+<script>
+"use strict";
+(function () {
+  // ---------- Constants ----------
+  var COLS = 9;
+  var LS_STATE = "nm_state_v2";
+  var LS_STATS = "nm_stats_v2";
+  var FILLER_ROWS = 12;
+
+  function levelRows(lv) { return Math.min(4 + (lv - 1), 10); }
+  function levelMaxRows(lv) { return Math.max(20, 32 - (lv - 1) * 2); }
+
+  // ---------- State ----------
+  var nextId = 1;
+  var S = {
+    grid: [], level: 1, score: 0, adds: 0,
+    hintsLeft: 3, confessions: 0, wizDone: false,
+    sel: null, hintPair: null,
+    stats: { score: 0, best: 0, gamesWon: 0, gamesLost: 0, shame: 0 }
+  };
+  var busy = false;
+
+  // ---------- Safe storage ----------
+  function safeLoad(key) {
+    try { var raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
+  }
+  function safeSave(key, val) {
+    try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) {}
+  }
+  function isValidGrid(g) {
+    if (!Array.isArray(g) || g.length === 0 || g.length > 32) return false;
+    for (var i = 0; i < g.length; i++) {
+      var row = g[i];
+      if (!Array.isArray(row) || row.length !== COLS) return false;
+      for (var j = 0; j < row.length; j++) {
+        var c = row[j];
+        if (!c || typeof c.id !== "number") return false;
+        if (c.v !== null && !(typeof c.v === "number" && c.v >= 1 && c.v <= 9)) return false;
+      }
+    }
+    return true;
+  }
+
+  // ---------- Game helpers ----------
+  function rnd() { return 1 + Math.floor(Math.random() * 9); }
+  function makeRows(values) {
+    var rows = [];
+    for (var i = 0; i < values.length; i += COLS) {
+      var row = [];
+      for (var j = 0; j < COLS; j++) row.push({ id: nextId++, v: i + j < values.length ? values[i + j] : null });
+      rows.push(row);
+    }
+    return rows;
+  }
+  function initialGrid(rows) {
+    var vals = [];
+    for (var i = 0; i < rows * COLS; i++) vals.push(rnd());
+    return makeRows(vals);
+  }
+  function clone(g) {
+    return g.map(function (row) { return row.map(function (c) { return { id: c.id, v: c.v }; }); });
+  }
+  function nonEmptyValues(g) {
+    var out = [];
+    g.forEach(function (row) { row.forEach(function (c) { if (c.v !== null) out.push(c.v); }); });
+    return out;
+  }
+  function removeEmptyRows(g) {
+    return g.filter(function (row) { return row.some(function (c) { return c.v !== null; }); });
+  }
+  function isMatch(a, b) { return a === b || a + b === 10; }
+  function linked(g, a, b) {
+    var ar = a.r, ac = a.c, br = b.r, bc = b.c;
+    if (g[ar][ac].v === null || g[br][bc].v === null) return false;
+    if (ar === br) {
+      var c1 = Math.min(ac, bc), c2 = Math.max(ac, bc);
+      for (var c = c1 + 1; c < c2; c++) if (g[ar][c].v !== null) return false;
+      return true;
+    }
+    if (ac === bc) {
+      var r1 = Math.min(ar, br), r2 = Math.max(ar, br);
+      for (var r = r1 + 1; r < r2; r++) if (g[r][ac].v !== null) return false;
+      return true;
+    }
+    if (ar !== br && Math.abs(ar - br) === Math.abs(ac - bc)) {
+      var dr = Math.sign(br - ar), dc = Math.sign(bc - ac);
+      var r3 = ar + dr, c3 = ac + dc;
+      while (r3 !== br) {
+        if (g[r3][c3].v !== null) return false;
+        r3 += dr; c3 += dc;
+      }
+      return true;
+    }
+    if (Math.abs(ar - br) !== 1) return false;
+    var top = ar < br ? a : b, bot = ar < br ? b : a;
+    for (var cc = top.c + 1; cc < COLS; cc++) if (g[top.r][cc].v !== null) return false;
+    for (var cbb = 0; cbb < bot.c; cbb++) if (g[bot.r][cbb].v !== null) return false;
+    return true;
+  }
+  function findAllPairs(g) {
+    var pairs = [], pos = [];
+    g.forEach(function (row, r) { row.forEach(function (_, c) { pos.push({ r: r, c: c }); }); });
+    for (var i = 0; i < pos.length; i++) {
+      for (var j = i + 1; j < pos.length; j++) {
+        var a = pos[i], b = pos[j];
+        if (g[a.r][a.c].v === null || g[b.r][b.c].v === null) continue;
+        if (isMatch(g[a.r][a.c].v, g[b.r][b.c].v) && linked(g, a, b)) pairs.push([a, b]);
+      }
+    }
+    return pairs;
+  }
+
+  // ---------- Persistence ----------
+  function persist() {
+    safeSave(LS_STATE, { grid: S.grid, level: S.level, score: S.score, adds: S.adds,
+      hintsLeft: S.hintsLeft, confessions: S.confessions, wizDone: S.wizDone, nextId: nextId });
+  }
+  function persistStats() { safeSave(LS_STATS, S.stats); }
+
+  function load() {
+    var st = safeLoad(LS_STATS);
+    if (st) for (var k in S.stats) if (typeof st[k] === "number") S.stats[k] = st[k];
+    var s = safeLoad(LS_STATE);
+    if (s) {
+      if (typeof s.level === "number" && s.level > 0) S.level = s.level;
+      if (typeof s.score === "number" && s.score >= 0) S.score = s.score;
+      if (typeof s.adds === "number" && s.adds >= 0) S.adds = s.adds;
+      if (typeof s.hintsLeft === "number" && s.hintsLeft >= 0) S.hintsLeft = s.hintsLeft;
+      if (typeof s.confessions === "number" && s.confessions >= 0) S.confessions = s.confessions;
+      if (typeof s.wizDone === "boolean") S.wizDone = s.wizDone;
+      if (typeof s.nextId === "number" && s.nextId > 0) nextId = s.nextId;
+      if (isValidGrid(s.grid)) S.grid = s.grid;
+    }
+    if (S.grid.length === 0) S.grid = initialGrid(levelRows(S.level));
+  }
+
+  // ---------- DOM refs ----------
+  var boardEl = document.getElementById("board");
+  var scoreEl = document.getElementById("scoreEl");
+  var leftEl = document.getElementById("leftEl");
+  var addsEl = document.getElementById("addsEl");
+  var levelEl = document.getElementById("levelEl");
+  var bestEl = document.getElementById("bestEl");
+  var wEl = document.getElementById("wEl");
+  var lEl = document.getElementById("lEl");
+  var shameEl = document.getElementById("shameEl");
+  var hintBtn = document.getElementById("hintBtn");
+  var hintBadge = document.getElementById("hintBadge");
+  var shameBtn = document.getElementById("shameBtn");
+  var addBtn = document.getElementById("addBtn");
+  var newBtn = document.getElementById("newBtn");
+  var toastEl = document.getElementById("toast");
+  var overlayEl = document.getElementById("overlay");
+  var ovEmoji = document.getElementById("ovEmoji");
+  var ovTitle = document.getElementById("ovTitle");
+  var ovText = document.getElementById("ovText");
+  var ovSmall = document.getElementById("ovSmall");
+  var ovBtn = document.getElementById("ovBtn");
+  var confettiEl = document.getElementById("confetti");
+
+  var toastTimer = null;
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.classList.remove("show"); }, 2200);
+  }
+
+  // Animated number roll-up
+  var tweens = {};
+  function setNum(el, value) {
+    var from = parseInt(el.textContent, 10) || 0;
+    if (from === value) { el.textContent = String(value); return; }
+    if (tweens[el.id]) cancelAnimationFrame(tweens[el.id]);
+    var start = null, dur = 300;
+    function step(ts) {
+      if (!start) start = ts;
+      var t = Math.min(1, (ts - start) / dur);
+      var eased = 1 - Math.pow(1 - t, 3);
+      el.textContent = String(Math.round(from + (value - from) * eased));
+      if (t < 1) tweens[el.id] = requestAnimationFrame(step);
+    }
+    tweens[el.id] = requestAnimationFrame(step);
+  }
+
+  // ---------- Rendering (with FLIP for row collapse) ----------
+  function render(animateMoves) {
+    var prevPos = {};
+    if (animateMoves) {
+      var tiles = boardEl.querySelectorAll(".tile");
+      tiles.forEach(function (t) {
+        var id = t.getAttribute("data-id");
+        prevPos[id] = t.getBoundingClientRect();
+      });
+    }
+    boardEl.innerHTML = "";
+    var entryDelays = currentEntryDelays;
+    S.grid.forEach(function (row, r) {
+      row.forEach(function (cell, c) {
+        if (cell.v === null) {
+          var e = document.createElement("div");
+          e.className = "cell empty";
+          boardEl.appendChild(e);
+        } else {
+          var b = document.createElement("button");
+          b.className = "tile";
+          b.setAttribute("data-id", String(cell.id));
+          b.textContent = String(cell.v);
+          if (S.sel && S.sel.r === r && S.sel.c === c) b.classList.add("sel");
+          if (S.hintPair && ((S.hintPair[0].r === r && S.hintPair[0].c === c) || (S.hintPair[1].r === r && S.hintPair[1].c === c))) b.classList.add("hintTile");
+          if (clearingIds.has(cell.id)) b.classList.add("clearing");
+          if (shakeIds.has(cell.id)) b.classList.add("shake");
+          if (entryDelays[cell.id] !== undefined) {
+            b.classList.add("enter");
+            b.style.animationDelay = entryDelays[cell.id] + "s";
+          }
+          b.addEventListener("click", function () { tap(r, c); });
+          boardEl.appendChild(b);
+        }
+      });
+    });
+    // filler rows: grid continues infinitely downward
+    for (var fr = 0; fr < FILLER_ROWS; fr++) {
+      for (var fc = 0; fc < COLS; fc++) {
+        var f = document.createElement("div");
+        f.className = "cell empty";
+        boardEl.appendChild(f);
+      }
+    }
+    // FLIP: animate tiles that moved (row collapse)
+    if (animateMoves) {
+      boardEl.querySelectorAll(".tile").forEach(function (t) {
+        var id = t.getAttribute("data-id");
+        var prev = prevPos[id];
+        if (!prev) return;
+        var now = t.getBoundingClientRect();
+        var dx = prev.left - now.left, dy = prev.top - now.top;
+        if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+        t.classList.add("moving");
+        t.style.transform = "translate(" + dx + "px," + dy + "px)";
+        requestAnimationFrame(function () {
+          requestAnimationFrame(function () {
+            t.style.transform = "";
+            setTimeout(function () { t.classList.remove("moving"); t.style.transition = ""; }, 950);
+          });
+        });
+      });
+    }
+    // header
+    setNum(scoreEl, S.score);
+    setNum(leftEl, nonEmptyValues(S.grid).length);
+    setNum(addsEl, S.adds);
+    levelEl.textContent = String(S.level);
+    bestEl.textContent = String(S.stats.best);
+    wEl.textContent = String(S.stats.gamesWon);
+    lEl.textContent = String(S.stats.gamesLost);
+    shameEl.textContent = String(S.stats.shame);
+    hintBadge.textContent = String(S.hintsLeft);
+    hintBtn.classList.toggle("out", S.hintsLeft <= 0);
+    var shameCost = 100 * (S.confessions + 1);
+    shameBtn.textContent = "😔 −" + shameCost;
+    shameBtn.classList.toggle("hidden", S.hintsLeft > 0);
+    addBtn.disabled = (S.grid.length >= levelMaxRows(S.level));
+    persist();
+  }
+
+  var currentEntryDelays = {};
+  var clearingIds = new Set();
+  var shakeIds = new Set();
+
+  // ---------- Actions ----------
+  function tap(r, c) {
+    if (busy) return;
+    var cell = S.grid[r][c];
+    if (cell.v === null) return;
+    S.hintPair = null;
+    if (!S.sel) { S.sel = { r: r, c: c }; render(); return; }
+    if (S.sel.r === r && S.sel.c === c) { S.sel = null; render(); return; }
+    var a = S.sel;
+    if (isMatch(S.grid[a.r][a.c].v, cell.v) && linked(S.grid, a, { r: r, c: c })) {
+      busy = true;
+      clearingIds = new Set([S.grid[a.r][a.c].id, cell.id]);
+      S.sel = null;
+      render();
+      var before = clone(S.grid);
+      setTimeout(function () {
+        var g = before;
+        g[a.r][a.c].v = null;
+        g[r][c].v = null;
+        var cleaned = removeEmptyRows(g);
+        var pts = 10 + 50 * (g.length - cleaned.length);
+        S.grid = cleaned;
+        clearingIds = new Set();
+        busy = false;
+        S.score += pts;
+        render(true);
+        checkWin();
+      }, 300);
+    } else {
+      shakeIds = new Set([S.grid[a.r][a.c].id, cell.id]);
+      S.sel = null;
+      render();
+      setTimeout(function () { shakeIds = new Set(); render(); }, 380);
+    }
+  }
+
+  function checkWin() {
+    if (nonEmptyValues(S.grid).length === 0) {
+      S.stats.gamesWon++;
+      S.stats.score += S.score + 500;
+      S.stats.best = Math.max(S.stats.best, S.score + 500);
+      persistStats();
+      confettiStart();
+      showOverlay(true);
+    } else if (findAllPairs(S.grid).length === 0 && S.grid.length >= levelMaxRows(S.level)) {
+      S.stats.gamesLost++;
+      S.stats.score += S.score;
+      S.stats.best = Math.max(S.stats.best, S.score);
+      persistStats();
+      showOverlay(false);
+    }
+  }
+
+  function useHint() {
+    if (S.hintPair) return; // already showing, no charge
+    if (findAllPairs(S.grid).length === 0) { showToast("No moves left — Add numbers"); return; }
+    if (S.hintsLeft <= 0) { showToast("Out of hints — accept your shame below 😔"); return; }
+    S.hintsLeft--;
+    S.sel = null;
+    S.hintPair = findAllPairs(S.grid)[0];
+    render();
+  }
+
+  function confessShame() {
+    if (S.hintsLeft > 0) return;
+    var cost = 100 * (S.confessions + 1);
+    S.confessions++;
+    S.hintsLeft += 3;
+    S.score = Math.max(0, S.score - cost);
+    S.stats.shame++;
+    persistStats();
+    render();
+    showToast("Shame accepted: −" + cost + " points, +3 hints 😔");
+  }
+
+  function addNumbers() {
+    if (busy) return;
+    if (S.grid.length >= levelMaxRows(S.level)) return;
+    var leftovers = nonEmptyValues(S.grid);
+    if (leftovers.length === 0) return;
+    var g = clone(S.grid);
+    var pad = (COLS - (leftovers.length % COLS)) % COLS;
+    var vals = leftovers.slice();
+    for (var i = 0; i < pad; i++) vals.push(null);
+    currentEntryDelays = {};
+    for (var v = 0; v < vals.length; v += COLS) {
+      var row = [], batchRow = v / COLS;
+      for (var j = 0; j < COLS; j++) {
+        var id = nextId++;
+        row.push({ id: id, v: vals[v + j] !== null && vals[v + j] !== undefined ? vals[v + j] : null });
+        currentEntryDelays[id] = batchRow * 0.07;
+      }
+      g.push(row);
+    }
+    S.grid = g;
+    S.adds++;
+    S.sel = null;
+    S.hintPair = null;
+    render();
+    setTimeout(function () { currentEntryDelays = {}; }, 1000);
+  }
+
+  function startLevel(lv) {
+    var g = initialGrid(levelRows(lv));
+    currentEntryDelays = {};
+    g.forEach(function (row, r) {
+      row.forEach(function (cell) { currentEntryDelays[cell.id] = r * 0.04; });
+    });
+    S.grid = g;
+    S.level = lv;
+    S.score = 0;
+    S.adds = 0;
+    S.hintsLeft = 3;
+    S.confessions = 0;
+    S.sel = null;
+    S.hintPair = null;
+    busy = false;
+    clearingIds = new Set();
+    shakeIds = new Set();
+    hideOverlay();
+    render();
+    setTimeout(function () { currentEntryDelays = {}; }, 1500);
+  }
+
+  function newGame() {
+    if (nonEmptyValues(S.grid).length > 0 && findAllPairs(S.grid).length <= 0 && S.grid.length >= levelMaxRows(S.level)) {
+      // already counted as loss via overlay; don't double count
+    } else if (nonEmptyValues(S.grid).length > 0) {
+      S.stats.gamesLost++;
+      S.stats.score += S.score;
+      S.stats.best = Math.max(S.stats.best, S.score);
+      persistStats();
+    }
+    startLevel(S.level);
+  }
+
+  // ---------- Overlay & confetti ----------
+  function showOverlay(won) {
+    ovEmoji.textContent = won ? "🎉" : "💀";
+    ovTitle.textContent = won ? "Board cleared!" : "No moves left";
+    ovText.textContent = won
+      ? "You finished with " + S.score + " points (+500 bonus)."
+      : "You got stuck with " + nonEmptyValues(S.grid).length + " numbers left.";
+    ovSmall.textContent = "Total: " + S.stats.score + " · Best game: " + S.stats.best + " · Shame: " + S.stats.shame;
+    ovBtn.textContent = won ? "Next level → " + (S.level + 1) : "Retry level " + S.level;
+    overlayEl.classList.add("show");
+  }
+  function hideOverlay() { overlayEl.classList.remove("show"); }
+  ovBtn.addEventListener("click", function () {
+    startLevel(nonEmptyValues(S.grid).length === 0 ? S.level + 1 : S.level);
+  });
+
+  function confettiStart() {
+    confettiEl.innerHTML = "";
+    var colors = ["#34d399", "#fbbf24", "#38bdf8", "#f472b6", "#a78bfa"];
+    for (var i = 0; i < 60; i++) {
+      var p = document.createElement("div");
+      p.className = "confetto";
+      var size = 6 + Math.random() * 7;
+      p.style.left = (Math.random() * 100) + "%";
+      p.style.width = size + "px";
+      p.style.height = (size * 0.6) + "px";
+      p.style.background = colors[i % colors.length];
+      p.style.setProperty("--drift", (Math.random() * 100 - 50) + "px");
+      p.style.setProperty("--spin", (360 + Math.random() * 540) + "deg");
+      p.style.animationDuration = (1.6 + Math.random() * 1.6) + "s";
+      p.style.animationDelay = (Math.random() * 0.6) + "s";
+      confettiEl.appendChild(p);
+    }
+  }
+
+  // ---------- Wire up ----------
+  hintBtn.addEventListener("click", useHint);
+  shameBtn.addEventListener("click", confessShame);
+  addBtn.addEventListener("click", addNumbers);
+  newBtn.addEventListener("click", newGame);
+
+  // ---------- First-use wizard ----------
+  var wizEl = document.getElementById("wiz");
+  var wizTitle = document.getElementById("wizTitle");
+  var wizBody = document.getElementById("wizBody");
+  var wizDots = document.getElementById("wizDots");
+  var wizNext = document.getElementById("wizNext");
+  var wizSkip = document.getElementById("wizSkip");
+  var wizStep = 0, wizDemoIdx = 0, wizTimer = null;
+
+  var WIZ_LINKS = [
+    { rows: [[5,null,null,5,2,9,1,3,8],[4,7,2,6,9,1,5,3,2],[8,1,4,7,2,6,9,5,1]], a: [0,0], b: [0,3],
+      cap: "Same row — cleared cells in between don't matter" },
+    { rows: [[3,7,2,9,1,5,4,8,2],[null,6,9,1,4,7,2,5,8],[3,8,1,6,9,2,7,4,5]], a: [0,0], b: [2,0],
+      cap: "Same column — again, cleared cells in between are fine" },
+    { rows: [[1,8,4,9,2,6,3,7,5],[7,null,2,5,8,1,9,4,6],[6,9,9,3,7,2,5,1,8]], a: [0,0], b: [2,2],
+      cap: "Diagonal — any distance, as long as nothing blocks the path" },
+    { rows: [[2,5,8,1,4,7,3,6,9],[9,1,4,7,2,5,8,3,6],[5,8,2,6,9,1,4,7,3]], a: [0,8], b: [1,0],
+      cap: "Wraparound: the last number of a row links to the first of the next" }
+  ];
+  var WIZ_TITLES = ["Welcome to Pairfect", "What matches", "What links them", "Everything else"];
+
+  function miniHTML(rows, pairs) {
+    var html = '<div class="mini">';
+    rows.forEach(function (row, r) {
+      row.forEach(function (v, c) {
+        var on = pairs.some(function (p) { return (p.a[0] === r && p.a[1] === c) || (p.b[0] === r && p.b[1] === c); });
+        html += '<div class="c' + (v === null ? " e" : "") + (on ? " on" : "") + '">' + (v === null ? "" : v) + "</div>";
+      });
+    });
+    if (pairs.length) {
+      var R = rows.length;
+      html += '<svg viewBox="0 0 90 ' + (R * 10) + '" preserveAspectRatio="none">';
+      pairs.forEach(function (p) {
+        html += '<line x1="' + (p.a[1] * 10 + 5) + '" y1="' + (p.a[0] * 10 + 5) +
+          '" x2="' + (p.b[1] * 10 + 5) + '" y2="' + (p.b[0] * 10 + 5) +
+          '" stroke="#38bdf8" stroke-width="0.8" stroke-linecap="round" stroke-dasharray="3 2"/>';
+      });
+      html += "</svg>";
+    }
+    return html + "</div>";
+  }
+
+  function wizRenderDots() {
+    var h = "";
+    for (var i = 1; i <= 4; i++) h += '<span data-step="' + i + '" class="' + (i === wizStep ? "on" : "") + '"></span>';
+    wizDots.innerHTML = h;
+  }
+
+  function wizRender() {
+    wizTitle.textContent = WIZ_TITLES[wizStep - 1];
+    wizNext.textContent = wizStep === 4 ? "Let's play" : "Next";
+    wizRenderDots();
+    if (wizStep === 1) {
+      wizBody.innerHTML =
+        "<p>Pair up numbers to clear the whole board. Every level is a fresh grid — clear it all to advance.</p>" +
+        "<p style=\"color:#94a3b8\">Takes one minute to learn. Four quick pages.</p>";
+    } else if (wizStep === 2) {
+      wizBody.innerHTML =
+        miniHTML([[3,3,7,9,2,5,8,1,4],[6,4,9,1,5,7,2,8,3]], [{ a: [0,0], b: [0,1] }, { a: [1,0], b: [1,1] }]) +
+        '<p>Two numbers match if they are <b>equal</b> (3 + 3)…</p>' +
+        '<p style="color:#94a3b8">or if they <b>add up to 10</b> (6 + 4).</p>';
+    } else if (wizStep === 3) {
+      var d = WIZ_LINKS[wizDemoIdx];
+      wizBody.innerHTML =
+        miniHTML(d.rows, [{ a: d.a, b: d.b }]) +
+        '<p style="min-height:40px">' + d.cap + "</p>";
+      var dotRow = document.createElement("p");
+      dotRow.style.textAlign = "center";
+      dotRow.style.letterSpacing = "6px";
+      for (var j = 0; j < WIZ_LINKS.length; j++) {
+        var s = document.createElement("span");
+        s.textContent = "•";
+        s.style.color = j === wizDemoIdx ? "#fbbf24" : "#475569";
+        dotRow.appendChild(s);
+      }
+      wizBody.appendChild(dotRow);
+    } else {
+      wizBody.innerHTML =
+        '<p style="text-align:left"><b style="color:#10b981">＋</b> copies the leftover numbers to the bottom when you\'re stuck.</p>' +
+        '<p style="text-align:left"><b style="color:#fbbf24">?</b> reveals a pair — 3 hints per level. Out of hints? You can buy more… at the cost of points and dignity.</p>' +
+        '<p style="text-align:left"><b style="color:#7dd3fc">Levels</b> — each cleared board starts a bigger one, with less room to add. Good luck.</p>';
+    }
+  }
+
+  function wizStartCycle() {
+    wizStopCycle();
+    wizTimer = setInterval(function () {
+      wizDemoIdx = (wizDemoIdx + 1) % WIZ_LINKS.length;
+      wizBody.style.opacity = "0.4";
+      setTimeout(function () { wizRender(); wizBody.style.opacity = "1"; }, 150);
+    }, 2600);
+  }
+  function wizStopCycle() { if (wizTimer) { clearInterval(wizTimer); wizTimer = null; } }
+
+  function wizGo(step) {
+    if (step < 1) step = 1;
+    if (step > 4) { closeWiz(); return; }
+    var was3 = wizStep === 3;
+    wizStep = step;
+    if (step === 3) {
+      if (!was3) wizDemoIdx = 0;
+      wizStartCycle();
+    } else {
+      wizStopCycle();
+    }
+    wizRender();
+  }
+
+  function openWiz(step) {
+    wizGo(step);
+    wizEl.classList.add("show");
+  }
+  function closeWiz() {
+    wizStopCycle();
+    wizEl.classList.remove("show");
+    S.wizDone = true;
+    persist();
+  }
+
+  // Navigation: buttons, clickable dots, swipe, keyboard
+  wizNext.onclick = function () { wizGo(wizStep + 1); };
+  wizSkip.onclick = closeWiz;
+  document.getElementById("infoBtn").onclick = function () { openWiz(1); };
+  wizDots.onclick = function (e) {
+    var t = e.target;
+    while (t && t !== wizDots && !t.getAttribute) t = t.parentElement;
+    var s = t && t !== wizDots ? t.getAttribute("data-step") : null;
+    if (s) wizGo(parseInt(s, 10));
+  };
+
+  var swipeX = null;
+  wizEl.addEventListener("pointerdown", function (e) { swipeX = e.clientX; });
+  wizEl.addEventListener("pointerup", function (e) {
+    if (swipeX === null) return;
+    var dx = e.clientX - swipeX;
+    swipeX = null;
+    if (Math.abs(dx) < 45) return;
+    if (dx < 0) wizGo(wizStep + 1); else wizGo(wizStep - 1);
+  });
+
+  document.addEventListener("keydown", function (e) {
+    if (!wizEl.classList.contains("show")) return;
+    if (e.key === "ArrowRight" || e.key === " ") wizGo(wizStep + 1);
+    else if (e.key === "ArrowLeft") wizGo(wizStep - 1);
+    else if (e.key === "Escape") closeWiz();
+  });
+
+  load();
+  render();
+  if (!S.wizDone) openWiz(1);
+
+  // Service worker for offline play
+  if ("serviceWorker" in navigator && location.protocol === "https:") {
+    navigator.serviceWorker.register("sw.js").catch(function () {});
+  }
+})();
+</script>
+</body>
+</html>
